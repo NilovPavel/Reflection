@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="PluginApp/PluginApp.csproj" />
+  <Project Path="PluginContract/PluginContract.csproj" />
+  <Project Path="ReversePlugin/ReversePlugin.csproj" />
+  <Project Path="UpperPlugin/UpperPlugin.csproj" />
+</Solution>

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Рефлексия в C# — занятие</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --fg: #e6edf3;
+    --accent: #58a6ff;
+    --accent2: #d2a8ff;
+    --code-bg: #1c2333;
+    --muted: #8b949e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  .slide {
+    display: none;
+    height: 100vh;
+    padding: 5vh 7vw;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .slide.active { display: flex; }
+  h1 { font-size: 3.2em; margin-bottom: .4em; }
+  h1 .accent, h2 .accent { color: var(--accent); }
+  h2 { font-size: 2.1em; margin-bottom: .6em; color: var(--accent); }
+  .subtitle { font-size: 1.4em; color: var(--muted); }
+  .footer { position: absolute; bottom: 2vh; right: 2vw; color: var(--muted); font-size: .85em; }
+  ul { list-style: none; margin-top: .5em; }
+  ul li {
+    font-size: 1.35em;
+    margin: .45em 0;
+    padding-left: 1.2em;
+    position: relative;
+  }
+  ul li::before { content: "▸"; color: var(--accent); position: absolute; left: 0; }
+  ul li ul li { font-size: 1.05em; color: var(--muted); }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 1em 1.3em;
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 1.05em;
+    line-height: 1.45;
+    overflow: auto;
+    max-height: 60vh;
+    margin-top: .5em;
+  }
+  code { font-family: "Cascadia Code", Consolas, monospace; }
+  p { font-size: 1.3em; margin: .5em 0; line-height: 1.5; }
+  .note { color: var(--muted); font-size: 1em; margin-top: .8em; }
+  .cols { display: flex; gap: 2vw; }
+  .cols > * { flex: 1; }
+  table { border-collapse: collapse; margin-top: .8em; font-size: 1.1em; }
+  th, td { border: 1px solid #30363d; padding: .45em .9em; text-align: left; }
+  th { background: var(--bg2); color: var(--accent); }
+  .k { color: #ff7b72; } .s { color: #a5d6ff; } .t { color: #d2a8ff; }
+  .c { color: #7d8590; font-style: italic; } .n { color: #79c0ff; }
+  .progress {
+    position: fixed; top: 0; left: 0; height: 3px;
+    background: var(--accent); transition: width .2s;
+  }
+  .controls { position: fixed; bottom: 2vh; left: 2vw; color: var(--muted); font-size: .85em; }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+
+<!-- 1 -->
+<section class="slide">
+  <h1>Рефлексия в <span class="accent">C#</span></h1>
+  <p class="subtitle">Исследование и изменение программы во время её выполнения</p>
+  <p class="note">Продвинский курс · Занятие · C# / .NET</p>
+  <div class="footer">1</div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <h2>План занятия</h2>
+  <ul>
+    <li>Что такое рефлексия и метаданные</li>
+    <li>Тип <code>System.Type</code>: получение и обход членов</li>
+    <li>Атрибуты: стандартные и собственные</li>
+    <li>Позднее связывание: создание объектов, вызов методов</li>
+    <li>Реальные применения: плагины, сериализаторы, DI</li>
+    <li>Производительность и подводные камни</li>
+    <li>Итоги и домашнее задание</li>
+  </ul>
+  <div class="footer">2</div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <h2>Что такое рефлексия?</h2>
+  <p>Механизм, позволяющий программе <b>исследовать собственную структуру во время выполнения</b>:
+     типы, их члены, атрибуты — и динамически вызывать код.</p>
+  <ul>
+    <li>Программа «знает» о себе благодаря <b>метаданным</b> в сборке</li>
+    <li>Решения принимаются <b>во время выполнения</b>, а не компиляции</li>
+    <li>Пространство имён: <code>System.Reflection</code></li>
+  </ul>
+  <p class="note">Аналоги: Java Reflection, Python introspection, C++ — отсутствует «из коробки».</p>
+  <div class="footer">3</div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <h2>Метаданные: где живёт информация</h2>
+  <p>Сборка (.dll / .exe) = IL-код + <span class="accent">таблицы метаданных</span> + манифест.</p>
+  <table>
+    <tr><th>Таблица метаданных</th><th>Содержит</th></tr>
+    <tr><td>TypeDef</td><td>описание каждого типа</td></tr>
+    <tr><td>MethodDef / FieldDef / PropertyDef</td><td>методы, поля, свойства</td></tr>
+    <tr><td>CustomAttribute</td><td>висящие атрибуты</td></tr>
+    <tr><td>MemberRef, AssemblyRef</td><td>ссылки на внешние члены и сборки</td></tr>
+  </table>
+  <p class="note">Рефлексия — это чтение этих таблиц через удобный API. Посмотреть: ildasm, ILSpy, dnSpy.</p>
+  <div class="footer">4</div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <h2>Точки входа: как получить Type</h2>
+  <pre><span class="k">using</span> System.Reflection;
+
+<span class="c">// 1. Известен тип на этапе компиляции</span>
+<span class="t">Type</span> t1 = <span class="k">typeof</span>(<span class="t">Person</span>);
+
+<span class="c">// 2. Есть готовый объект</span>
+<span class="t">Person</span> p = <span class="k">new</span> <span class="t">Person</span>();
+<span class="t">Type</span> t2 = p.<span class="n">GetType</span>();
+
+<span class="c">// 3. Имя типа приходит строкой (из конфига, сети…)</span>
+<span class="t">Type</span>? t3 = <span class="t">Type</span>.<span class="n">GetType</span>(<span class="s">"MyApp.Person, MyAssembly"</span>);
+
+<span class="c">// 4. Из загруженной сборки</span>
+<span class="t">Assembly</span> asm = <span class="k">typeof</span>(<span class="t">Program</span>).Assembly;
+<span class="t">Type</span>? t4 = asm.<span class="n">GetType</span>(<span class="s">"MyApp.Person"</span>);</pre>
+  <div class="footer">5</div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <h2>Обход членов типа</h2>
+  <pre><span class="t">Type</span> t = <span class="k">typeof</span>(<span class="t">Person</span>);
+
+<span class="k">foreach</span> (<span class="k">var</span> prop <span class="k">in</span> t.<span class="n">GetProperties</span>())
+    <span class="t">Console</span>.<span class="n">WriteLine</span>($<span class="s">"{prop.PropertyType.Name} {prop.Name}"</span>);
+
+<span class="k">foreach</span> (<span class="k">var</span> m <span class="k">in</span> t.<span class="n">GetMethods</span>())
+    <span class="t">Console</span>.<span class="n">WriteLine</span>(m.Name);
+
+<span class="k">foreach</span> (<span class="k">var</span> c <span class="k">in</span> t.<span class="n">GetConstructors</span>())
+    <span class="t">Console</span>.<span class="n">WriteLine</span>(c);</pre>
+  <ul>
+    <li><code>GetProperties() / GetFields() / GetMethods() / GetConstructors() / GetEvents() / GetInterfaces()</code></li>
+    <li>По умолчанию — только <b>публичные</b> члены</li>
+    <li>Без флага <code>DeclaredOnly</code> методы достаются и от <code>object</code></li>
+  </ul>
+  <div class="footer">6</div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <h2>Иерархия типов рефлексии</h2>
+  <pre>System.Object
+└── <span class="t">MemberInfo</span>                      <span class="c">// общая база всех членов типа</span>
+    ├── <span class="t">FieldInfo</span>                     <span class="c">// поля</span>
+    ├── <span class="t">MethodBase</span>                    <span class="c">// база для вызываемых</span>
+    │   ├── <span class="t">MethodInfo</span>                <span class="c">// методы (+ ReturnType)</span>
+    │   └── <span class="t">ConstructorInfo</span>           <span class="c">// конструкторы</span>
+    ├── <span class="t">PropertyInfo</span>                  <span class="c">// свойства (get/set-аксессоры)</span>
+    ├── <span class="t">EventInfo</span>                     <span class="c">// события</span>
+    └── <span class="t">Type</span> → <span class="t">TypeInfo</span>             <span class="c">// сам тип — тоже член!</span>
+
+<span class="t">Assembly</span>, <span class="t">Module</span>, <span class="t">ParameterInfo</span>   <span class="c">// отдельные ветки от Object</span></pre>
+  <ul>
+    <li><code>MemberInfo</code> даёт общее: <code>Name</code>, <code>DeclaringType</code>, <code>GetCustomAttributes()</code></li>
+    <li>Всё, что несёт атрибуты, реализует <code>ICustomAttributeProvider</code> —
+        даже <code>Assembly</code> и <code>ParameterInfo</code></li>
+  </ul>
+  <div class="footer">7</div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <h2>BindingFlags: добраться до приватного</h2>
+  <pre><span class="c">// Нестатические + публичные + непубличные + свои и унаследованные</span>
+<span class="k">const</span> <span class="t">BindingFlags</span> flags =
+    <span class="t">BindingFlags</span>.Instance | <span class="t">BindingFlags</span>.NonPublic
+  | <span class="t">BindingFlags</span>.Public;
+
+<span class="k">var</span> field = t.<span class="n">GetField</span>(<span class="s">"_secretNumber"</span>, flags);
+<span class="t">Console</span>.<span class="n">WriteLine</span>(field.<span class="n">GetValue</span>(person));  <span class="c">// 42</span></pre>
+  <p class="note">⚠ Рефлексия обходит инкапсуляцию — это инструмент для отладки, тестов и фреймворков,
+     а не повод ломать контракты классов в прикладном коде.</p>
+  <div class="footer">8</div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <h2>Демо №1 — Basics</h2>
+  <ul>
+    <li><code>Examples/01-Basics</code></li>
+    <li>Четыре способа получить <code>Type</code></li>
+    <li>Обход свойств, полей (включая приватные), методов, конструкторов</li>
+    <li>Рефлексия над generic-типами: <code>typeof(List&lt;&gt;)</code>, <code>GetGenericArguments()</code></li>
+    <li>Анонимные типы тоже отражаются</li>
+  </ul>
+  <p class="note">Запуск: <code>dotnet run --project .\01-Basics</code></p>
+  <div class="footer">9</div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <h2>Атрибуты: метаданные поверх метаданных</h2>
+  <p>Атрибут — декларативная метка, сохраняется в сборке и читается рефлексией.</p>
+  <div class="cols">
+    <div>
+      <pre>[<span class="t">Obsolete</span>(<span class="s">"Используйте Print()"</span>)]
+<span class="k">public void</span> <span class="n">PrintOld</span>() { }
+
+[<span class="t">Description</span>(<span class="s">"Печать отчёта"</span>)]
+<span class="k">public void</span> <span class="n">Print</span>() { }</pre>
+    </div>
+    <div>
+      <ul>
+        <li>Цель: класс, метод, свойство, параметр, сборка…</li>
+        <li>Компилятор выдаёт warning по <code>[Obsolete]</code></li>
+        <li>Фреймворки читают свои атрибуты: <code>[Test]</code>, <code>[Route]</code>, <code>[JsonPropertyName]</code></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer">10</div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <h2>Свой атрибут</h2>
+  <pre>[<span class="t">AttributeUsage</span>(<span class="t">AttributeTargets</span>.Class | <span class="t">AttributeTargets</span>.Method)]
+<span class="k">public class</span> <span class="t">DescriptionAttribute</span> : <span class="t">Attribute</span>
+{
+    <span class="k">public string</span> Text { <span class="k">get</span>; }
+    <span class="k">public</span> <span class="n">DescriptionAttribute</span>(<span class="k">string</span> text) =&gt; Text = text;
+}
+
+<span class="c">// Чтение:</span>
+<span class="k">var</span> attr = type.<span class="n">GetCustomAttribute</span>&lt;<span class="t">DescriptionAttribute</span>&gt;();
+<span class="k">var</span> all  = type.<span class="n">GetCustomAttributesData</span>(); <span class="c">// без выполнения кода сборки</span></pre>
+  <p class="note">Соглашение: имя атрибута оканчивается на <code>Attribute</code>, но в коде пишем без суффикса.</p>
+  <div class="footer">11</div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <h2>Демо №2 — Attributes</h2>
+  <ul>
+    <li><code>Examples/02-Attributes</code></li>
+    <li>Стандартный <code>[Obsolete]</code>: warning компилятора</li>
+    <li>Свой <code>DescriptionAttribute</code> на классах и методах</li>
+    <li>Именованные параметры: <code>[HelpTopic("Оплата", Priority = 10)]</code></li>
+    <li><code>AttributeUsage</code>: ограничение целей, <code>AllowMultiple</code></li>
+  </ul>
+  <div class="footer">12</div>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <h2>Позднее связывание: создаём объекты</h2>
+  <pre><span class="c">// Без new — по Type</span>
+<span class="k">object</span>? obj = <span class="t">Activator</span>.<span class="n">CreateInstance</span>(<span class="k">typeof</span>(<span class="t">Calculator</span>));
+
+<span class="c">// Конструктор с параметрами</span>
+<span class="k">object</span>? obj2 = <span class="t">Activator</span>.<span class="n">CreateInstance</span>(
+    <span class="k">typeof</span>(<span class="t">Calculator</span>), <span class="n">100</span>);
+
+<span class="c">// Быстрый способ для generic-типов: создать List&lt;T&gt; по любому T</span>
+<span class="k">object</span> list = <span class="t">Activator</span>.<span class="n">CreateInstance</span>(<span class="k">typeof</span>(<span class="t">List</span>&lt;&gt;).<span class="n">MakeGenericType</span>(t));</pre>
+  <div class="footer">13</div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <h2>Вызываем методы и читаем свойства</h2>
+  <pre><span class="k">var</span> add = <span class="k">typeof</span>(<span class="t">Calculator</span>).<span class="n">GetMethod</span>(<span class="s">"Add"</span>);
+<span class="k">object</span>? result = add.<span class="n">Invoke</span>(obj, <span class="k">new object</span>[] { <span class="n">5</span>, <span class="n">7</span> });
+
+<span class="k">var</span> prop = <span class="k">typeof</span>(<span class="t">Calculator</span>).<span class="n">GetProperty</span>(<span class="s">"Memory"</span>);
+prop.<span class="n">SetValue</span>(obj, <span class="n">999</span>);
+<span class="k">object</span>? v = prop.<span class="n">GetValue</span>(obj);
+
+<span class="c">// Статический метод — вместо экземпляра передаём null</span>
+<span class="k">var</span> mul = <span class="k">typeof</span>(<span class="t">Calculator</span>).<span class="n">GetMethod</span>(<span class="s">"Multiply"</span>);
+mul.<span class="n">Invoke</span>(<span class="k">null</span>, <span class="k">new object</span>[] { <span class="n">3</span>, <span class="n">4</span> });</pre>
+  <p class="note">Имя метода может прийти из конфигурации — программа «не знает» о нём на этапе компиляции.</p>
+  <div class="footer">14</div>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <h2>Демо №3 — Invocation</h2>
+  <ul>
+    <li><code>Examples/03-Invocation</code></li>
+    <li><code>Activator.CreateInstance</code> — два конструктора</li>
+    <li><code>MethodInfo.Invoke</code> — статические и экземплярные методы</li>
+    <li>Доступ к приватному полю через <code>BindingFlags.NonPublic</code></li>
+    <li>Замер: <code>Invoke</code> vs кэшированный делегат</li>
+  </ul>
+  <div class="footer">15</div>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+  <h2>Где рефлексия работает на вас каждый день</h2>
+  <table>
+    <tr><th>Технология</th><th>Как использует рефлексию</th></tr>
+    <tr><td>System.Text.Json / Newtonsoft.Json</td><td>читает свойства, конструкторы, атрибуты сериализации</td></tr>
+    <tr><td>ASP.NET Core MVC</td><td><code>[Route]</code>, <code>[HttpGet]</code>, model binding по именам</td></tr>
+    <tr><td>xUnit / NUnit / MSTest</td><td>ищет методы с <code>[Test]</code>, строит тесты</td></tr>
+    <tr><td>Entity Framework Core</td><td>маппит классы на таблицы, слепок при первом запуске</td></tr>
+    <tr><td>DI-контейнеры (MS.DI, Autofac)</td><td>находят конструкторы и разрешают зависимости</td></tr>
+  </table>
+  <div class="footer">16</div>
+</section>
+
+<!-- 16 -->
+<section class="slide">
+  <h2>Демо №4 — плагинная система</h2>
+  <p>Хост-приложение ничего не знает о плагинах на этапе компиляции.</p>
+  <pre><span class="k">foreach</span> (<span class="k">var</span> dll <span class="k">in</span> <span class="t">Directory</span>.<span class="n">GetFiles</span>(<span class="s">"plugins"</span>, <span class="s">"*.dll"</span>))
+{
+    <span class="k">var</span> asm = <span class="t">Assembly</span>.<span class="n">LoadFrom</span>(dll);
+    <span class="k">foreach</span> (<span class="k">var</span> type <span class="k">in</span> asm.<span class="n">GetTypes</span>())
+        <span class="k">if</span> (<span class="k">typeof</span>(<span class="t">IPlugin</span>).<span class="n">IsAssignableFrom</span>(type) &amp;&amp; !type.IsAbstract)
+            plugins.<span class="n">Add</span>((<span class="t">IPlugin</span>)<span class="t">Activator</span>.<span class="n">CreateInstance</span>(type));
+}</pre>
+  <ul>
+    <li>Контракт <code>IPlugin</code> — в отдельной сборке</li>
+    <li>Добавить новый плагин = положить новую DLL в папку</li>
+    <li>Запуск: <code>.\04-PluginSystem\build-and-run.ps1</code></li>
+  </ul>
+  <div class="footer">17</div>
+</section>
+
+<!-- 17 -->
+<section class="slide">
+  <h2>Производительность</h2>
+  <p>Рефлексия <b>медленнее</b> прямых вызовов на порядки. Что делать:</p>
+  <ul>
+    <li>Кэшировать <code>Type</code>, <code>MethodInfo</code> — получение из таблиц метаданных дорогое</li>
+    <li>Однократно создать делегат: <code>Delegate.CreateDelegate</code> или
+        <code>method.CreateDelegate&lt;Func&lt;...&gt;&gt;()</code></li>
+    <li>Горячие пути — <code>Expression Trees</code> или скомпилированные лямбды</li>
+    <li>.NET 7+: <code>reflection-free</code> режимы, Source Generators
+        (<code>System.Text.Json</code> генерирует сериализатор <b>на этапе компиляции</b>)</li>
+  </ul>
+  <p class="note">Современный тренд: Reflection → Source Generators (AOT-friendly).</p>
+  <div class="footer">18</div>
+</section>
+
+<!-- 18 -->
+<section class="slide">
+  <h2>Подводные камни</h2>
+  <ul>
+    <li>Переименование членов ломает «магию» строк (рефакторинг не видит строки) —
+        используйте <code>nameof</code></li>
+    <li><code>Invoke</code> оборачивает ошибки в <code>TargetInvocationException</code> —
+        смотрите <code>.InnerException</code></li>
+    <li>Удаление / обфускация кода ломает сериализаторы и ORM</li>
+    <li>AOT и тримминг «вырезают» метаданные → рефлексия может падать</li>
+    <li>Обход приватности — ломка инкапсуляции, хрупкие контракты</li>
+  </ul>
+  <div class="footer">19</div>
+</section>
+
+<!-- 19 -->
+<section class="slide">
+  <h2>Итоги</h2>
+  <ul>
+    <li>Метаданные в сборке → API в <code>System.Reflection</code></li>
+    <li><code>typeof</code> / <code>GetType()</code> → <code>Type</code> → члены → атрибуты → вызовы</li>
+    <li>Атрибуты = расширяемые декларативные метаданные</li>
+    <li>Рефлексия питает сериализаторы, ORM, тесты, DI, плагины</li>
+    <li>Кэшируйте и заменяйте на делегаты/генераторы в горячем коде</li>
+  </ul>
+  <div class="footer">20</div>
+</section>
+
+<!-- 20 -->
+<section class="slide">
+  <h2>Домашнее задание</h2>
+  <ul>
+    <li><b>База:</b> «мини-сериализатор» — обойти свойства объекта через рефлексию и вывести их как <code>Name = Value</code></li>
+    <li><b>Средне:</b> добавить свой атрибут <code>[Hide]</code>, который исключает свойство из вывода</li>
+    <li><b>Продвинуто:</b> расширить плагинную систему: атрибут <code>[PluginOrder(1)]</code> задаёт порядок выполнения плагинов</li>
+    <li>Подсказки: <code>Examples/</code> — все приёмы уже разобраны на занятии</li>
+  </ul>
+  <div class="footer">21</div>
+</section>
+
+<div class="controls">← → навигация · F — во весь экран</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let i = 0;
+  const progress = document.getElementById('progress');
+
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    progress.style.width = ((i + 1) / slides.length * 100) + '%';
+    location.hash = i + 1;
+  }
+
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+    if (e.key.toLowerCase() === 'f') {
+      document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    }
+  });
+
+  document.addEventListener('click', () => show(i + 1));
+
+  const start = parseInt(location.hash.slice(1)) - 1;
+  show(isNaN(start) ? 0 : start);
+</script>
+</body>
+</html>
